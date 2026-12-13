@@ -7,23 +7,30 @@ import (
 	"github.com/Meduzz/quickapi-rpc/api"
 	"github.com/Meduzz/quickapi-rpc/errorz"
 	"github.com/Meduzz/quickapi-rpc/storage"
+	"github.com/Meduzz/quickapi/model"
 	"github.com/Meduzz/rpc"
+	"gorm.io/gorm"
 )
 
 type (
 	rpcHandler struct {
 		logger  *slog.Logger
+		db      *gorm.DB
+		entity  model.Entity
 		storage *storage.QuickStorage
 	}
 )
 
-func NewHandler(config *Config, store *storage.QuickStorage) *rpcHandler {
-	if config == nil {
-		config = DefaultConfig()
-	}
+func NewHandler(config *Config, db *gorm.DB, entity model.Entity) *rpcHandler {
+	store := storage.NewStorage(db, entity)
+	logger := config.Logger.With("logger", "handler", "table", entity.Table())
 
-	logger := config.Logger.With("logger", "handler")
-	return &rpcHandler{logger, store}
+	return &rpcHandler{
+		logger:  logger,
+		storage: store,
+		db:      db,
+		entity:  entity,
+	}
 }
 
 func (h *rpcHandler) Create(ctx *rpc.RpcContext) {

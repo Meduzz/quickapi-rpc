@@ -8,7 +8,6 @@ import (
 	"github.com/Meduzz/helper/fp/slice"
 	"github.com/Meduzz/helper/nuts"
 	"github.com/Meduzz/quickapi"
-	"github.com/Meduzz/quickapi-rpc/storage"
 	"github.com/Meduzz/quickapi/model"
 	"github.com/Meduzz/rpc"
 	"gorm.io/gorm"
@@ -78,9 +77,7 @@ func For(db *gorm.DB, config *Config, entity model.Entity) error {
 	}
 
 	topicer := topic(config.Prefix, entity.Table())
-	store := storage.NewStorage(db, entity)
-
-	handler := NewHandler(config, store)
+	handler := NewHandler(config, db, entity)
 
 	bindings := map[string]rpc.RpcHandler{
 		"create": handler.Create,
