@@ -3,8 +3,12 @@ RPC take on the quickapi stuff.
 
 As with quickapi, there's 2 ways to get the thing going.
 
-1. `Run` which you feed your entities. It will start a rpc-server and expose it over nats according to nuts.
-2.  `For` which feed one of your entities binds it to topic `<prefix>.<entity.Name()>.<create|read|update|delete...>`.
+1. `Run` which you feed your config and entities. It connects to NATS (via
+    nuts, unless you provide your own connection) and subscribes all entities.
+2. `For` which takes one of your entities and binds it to topics
+    `<prefix>.<entity.Table()>.<create|read|update|delete|search|patch>`.
+
+Both are driven by a `Config`, in the same spirit as quickapi's http config:
 
 ## Differences
 

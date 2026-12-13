@@ -11,26 +11,36 @@ import (
 	"github.com/Meduzz/quickapi-rpc/storage"
 	"github.com/Meduzz/quickapi/model"
 	"github.com/Meduzz/rpc"
-	"github.com/Meduzz/rpc/encoding"
-	"github.com/nats-io/nats.go"
 	"gorm.io/gorm"
 )
 
-func Run(db *gorm.DB, prefix string, entities ...model.Entity) error {
-	nats, err := nuts.Connect()
-
-	if err != nil {
-		return err
+func Run(db *gorm.DB, config *Config, entities ...model.Entity) error {
+	if db == nil {
+		return fmt.Errorf("missing db")
 	}
 
-	err = quickapi.Migrate(db, entities...)
+	if config == nil {
+		config = DefaultConfig()
+	}
+
+	if config.Conn == nil {
+		conn, err := nuts.Connect()
+
+		if err != nil {
+			return err
+		}
+
+		WithConn(conn)(config)
+	}
+
+	err := quickapi.Migrate(db, entities...)
 
 	if err != nil {
 		return err
 	}
 
 	listOfMaybeErrors := slice.Map(entities, func(e model.Entity) error {
-		return For(db, nats, encoding.Json(), prefix, e)
+		return For(db, config, e)
 	})
 
 	err = slice.Fold(listOfMaybeErrors, nil, func(in, agg error) error {
@@ -50,56 +60,45 @@ func Run(db *gorm.DB, prefix string, entities ...model.Entity) error {
 	}
 
 	return block.Block(func() error {
-		return nats.Drain()
+		return config.Conn.Drain()
 	})
 }
 
-func For(db *gorm.DB, conn *nats.Conn, codec encoding.Codec, prefix string, entity model.Entity) error {
-	topicer := topic(prefix, entity.Table())
-	storage := storage.NewStorage(db, entity)
-
-	handler := NewHandler(storage)
-
-	create := topicer("create")
-	_, err := rpc.HandleRPC(conn, codec, create, entity.Table(), handler.Create)
-
-	if err != nil {
-		return err
+func For(db *gorm.DB, config *Config, entity model.Entity) error {
+	if db == nil {
+		return fmt.Errorf("missing db")
 	}
 
-	read := topicer("read")
-	_, err = rpc.HandleRPC(conn, codec, read, entity.Table(), handler.Read)
-
-	if err != nil {
-		return err
+	if config == nil {
+		return fmt.Errorf("missing config")
 	}
 
-	update := topicer("update")
-	_, err = rpc.HandleRPC(conn, codec, update, entity.Table(), handler.Update)
-
-	if err != nil {
-		return err
+	if config.Conn == nil {
+		return fmt.Errorf("missing nats connection")
 	}
 
-	delete := topicer("delete")
-	_, err = rpc.HandleRPC(conn, codec, delete, entity.Table(), handler.Delete)
+	topicer := topic(config.Prefix, entity.Table())
+	store := storage.NewStorage(db, entity)
 
-	if err != nil {
-		return err
+	handler := NewHandler(config, store)
+
+	bindings := map[string]rpc.RpcHandler{
+		"create": handler.Create,
+		"read":   handler.Read,
+		"update": handler.Update,
+		"delete": handler.Delete,
+		"search": handler.Search,
+		"patch":  handler.Patch,
 	}
 
-	search := topicer("search")
-	_, err = rpc.HandleRPC(conn, codec, search, entity.Table(), handler.Search)
+	for method, h := range bindings {
+		topics := topicer(method)
 
-	if err != nil {
-		return err
-	}
+		_, err := rpc.HandleRPC(config.Conn, config.Codec, topics, entity.Table(), config.RequestLogger(topics, h))
 
-	patch := topicer("patch")
-	_, err = rpc.HandleRPC(conn, codec, patch, entity.Table(), handler.Patch)
-
-	if err != nil {
-		return err
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil

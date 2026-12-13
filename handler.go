@@ -17,9 +17,13 @@ type (
 	}
 )
 
-func NewHandler(storage *storage.QuickStorage) *rpcHandler {
-	logger := slog.With("logger", "handler")
-	return &rpcHandler{logger, storage}
+func NewHandler(config *Config, store *storage.QuickStorage) *rpcHandler {
+	if config == nil {
+		config = DefaultConfig()
+	}
+
+	logger := config.Logger.With("logger", "handler")
+	return &rpcHandler{logger, store}
 }
 
 func (h *rpcHandler) Create(ctx *rpc.RpcContext) {
@@ -131,6 +135,7 @@ func (h *rpcHandler) Search(ctx *rpc.RpcContext) {
 	if err != nil {
 		log.Error("searching for entities threw error", "error", err)
 		ctx.Reply(errorBody(errorz.CodeGeneric, err))
+		return
 	}
 
 	ctx.Reply(res)
